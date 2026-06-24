@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rødbyhavn — Green Maritime Hub 2029+</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #07182e; font-family: 'Inter', Arial, sans-serif; }
+  #canvas-container { width: 100vw; height: 100vh; display: block; }
+
+  #title-bar {
+    position: absolute; top: 0; left: 0; width: 100%;
+    padding: 18px 28px; box-sizing: border-box;
+    color: #f5f6f8; z-index: 10; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(7,24,46,0.9), rgba(7,24,46,0));
+  }
+  #title-bar h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: 0.3px; }
+  #title-bar h1 span { color: #2ee6a6; }
+  #title-bar p { font-size: 12px; margin: 4px 0 0; color: #9fb3c8; }
+
+  #detail-panel {
+    position: absolute; top: 84px; right: 24px; width: 310px;
+    background: rgba(11, 26, 46, 0.94); border: 1px solid #1f4a5f;
+    border-radius: 10px; padding: 18px 20px; color: #f5f6f8;
+    z-index: 10; display: none; backdrop-filter: blur(6px);
+  }
+  #detail-panel .eyebrow { font-size: 11px; color: #2ee6a6; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 6px; }
+  #detail-panel h2 { font-size: 17px; margin: 0 0 10px; font-weight: 600; }
+  #detail-panel p { font-size: 13px; line-height: 1.55; color: #c2cedb; margin: 0 0 14px; }
+  #detail-panel .stat-row { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #1f4a5f; font-size: 12px; }
+  #detail-panel .stat-label { color: #9fb3c8; }
+  #detail-panel .stat-val { color: #2ee6a6; font-weight: 600; }
+  #detail-panel .close-btn {
+    position: absolute; top: 12px; right: 14px; cursor: pointer;
+    color: #9fb3c8; font-size: 18px; line-height: 1; background: none; border: none;
+  }
+
+  #legend {
+    position: absolute; bottom: 24px; left: 24px;
+    background: rgba(11, 26, 46, 0.88); border: 1px solid #1f4a5f;
+    border-radius: 10px; padding: 12px 16px; color: #f5f6f8; z-index: 10;
+    font-size: 11px;
+  }
+  #legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  #legend .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  #hint {
+    position: absolute; bottom: 24px; right: 24px;
+    color: #6e8299; font-size: 11px; z-index: 10; text-align: right;
+    line-height: 1.5;
+  }
+
+  #loading {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    color: #f5f6f8; font-size: 13px; z-index: 20;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="loading">Loading future hub model…</div>
+
+<div id="title-bar">
+  <h1>Rødbyhavn — <span>Green Maritime Hub</span> · 2029 onward</h1>
+  <p>Drag to rotate · scroll to zoom · click a facility to explore the green refueling &amp; maintenance concept</p>
+</div>
+
+<div id="detail-panel">
+  <button class="close-btn" onclick="closePanel()">×</button>
+  <p class="eyebrow" id="d-eyebrow"></p>
+  <h2 id="d-title"></h2>
+  <p id="d-body"></p>
+  <div id="d-stats"></div>
+</div>
+
+<div id="legend">
+  <div class="row"><div class="swatch" style="background:#6fae3f;"></div>green ammonia / H₂ production</div>
+  <div class="row"><div class="swatch" style="background:#d9a52a;"></div>storage &amp; fuel tanks</div>
+  <div class="row"><div class="swatch" style="background:#5a7a96;"></div>ship maintenance &amp; workshops</div>
+  <div class="row"><div class="swatch" style="background:#1f8fb0;"></div>refueling &amp; harbour ops</div>
+  <div class="row"><div class="swatch" style="background:#2ee6a6;"></div>research hub</div>
+  <div class="row"><div class="swatch" style="background:#bfc6cf;"></div>logistics &amp; warehousing</div>
+  <div class="row"><div class="swatch" style="background:#d23b3b;"></div>Sund og Bælt operations</div>
+</div>
+
+<div id="hint">click highlighted facilities<br>for concept details</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+const zoneData = {
+  ammonia: {
+    eyebrow: "facility 1 · green ammonia production",
+    title: "Green ammonia production & storage",
+    body: "The former tunnel-element casting halls are repurposed into large-scale green ammonia production, drawing on renewable electricity to make green hydrogen and then ammonia. The vast existing factory footprint provides the scale needed for production at industrial volume.",
+    stats: [["site area available", "~300,000 m²"], ["feedstock", "renewable electricity"], ["output", "green NH₃ ship fuel"]]
+  },
+  maintenance: {
+    eyebrow: "facility 2 · maintenance department",
+    title: "Ship maintenance department",
+    body: "A central service point where ships receive technical inspections, hull cleaning, and repairs. Combining maintenance with refueling in one stop cuts downtime for shipping companies. Hull cleaning also raises sailing efficiency, and routine maintenance extends each vessel's working life.",
+    stats: [["core service", "inspection + repair"], ["benefit", "reduced downtime"], ["side effect", "longer ship lifetime"]]
+  },
+  docks: {
+    eyebrow: "facility 3 · maintenance + refueling docks",
+    title: "Combined maintenance & refueling berths",
+    body: "The harbour basins and dry docks — among the largest in Northern Europe — let vessels dock to be serviced and refueled with green ammonia at the same berth. The harbour can already support around 84% of ships operating in the Baltic.",
+    stats: [["Baltic ships served", "~84%"], ["berth function", "refuel + service"], ["connectivity", "sea · rail · road"]]
+  },
+  research: {
+    eyebrow: "facility 4 · research & H₂ hub",
+    title: "Green energy research hub",
+    body: "A dedicated research and H₂ production area focused on green maritime technologies. It anchors innovation on-site, supporting the EU-wide shift to greener shipping and tying the hub into Nordic carbon-neutrality goals for 2045–2050.",
+    stats: [["focus", "green maritime tech"], ["H₂ source", "renewable electrolysis"], ["alignment", "EU Fit for 55"]]
+  },
+  tanks: {
+    eyebrow: "facility 5 · storage",
+    title: "Ammonia & hydrogen storage",
+    body: "Buffer storage for green ammonia and hydrogen sits between production and the berths, sized for steady refueling supply. Coastal siting is managed within the same risk envelope as comparable existing coastal facilities.",
+    stats: [["stores", "NH₃ + H₂"], ["role", "refueling buffer"], ["siting", "managed coastal risk"]]
+  },
+  sundbelt: {
+    eyebrow: "operator · Sund og Bælt",
+    title: "Tunnel element production",
+    body: "These halls remain in use by Sund og Bælt for casting the large concrete tunnel elements of the Fehmarnbelt fixed link. The two easternmost casting halls continue tunnel-element production alongside the site's new green facilities, keeping the original construction capability running until the link is complete.",
+    stats: [["operator", "Sund og Bælt"], ["use", "tunnel element casting"], ["project", "Fehmarnbelt link"]]
+  }
+};
+
+let scene, camera, renderer, raycaster, mouse;
+let clickable = [];
+let currentRotation = 0.6;
+let isDragging = false;
+let prevMouseX = 0;
+let cameraDistance = 72;
+let cameraHeight = 46;
+let waterMeshes = [];
+let t = 0;
+
+// Functional colour palette — buildings are coloured by what they do.
+const COL = {
+  production:  0x6fae3f, // green ammonia / hydrogen production
+  productionLt:0x88c456, // lighter green for roofs/accents
+  storage:     0xd9a52a, // tanks & storage (amber)
+  storageLt:   0xe8bd4c,
+  maintenance: 0x5a7a96, // ship maintenance & workshops (steel blue)
+  maintenanceLt:0x76a0c0,
+  refueling:   0x1f8fb0, // refueling / bunkering / harbour ops (teal)
+  refuelingLt: 0x33b0d0,
+  research:    0x2ee6a6, // research & H2 hub (bright green-cyan)
+  researchLt:  0x27c48f,
+  logistics:   0xbfc6cf, // warehouses / utility / neutral (light grey)
+  logisticsDk: 0x9aa3ad,
+  structure:   0x7a7468, // generic structural steel (cranes, racks, masts)
+  sundogbelt:  0xd23b3b  // Sund & Bælt brand red
+};
+
+// Floating text label (canvas sprite) anchored above a point, sized to its text.
+function makeLabel(text, x, y, z, color) {
+  color = color || '#ffffff';
+  const fontSize = 30;
+  const padX = 22;
+  // measure text first
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  mctx.font = 'bold ' + fontSize + 'px Inter, Arial, sans-serif';
+  const textW = Math.ceil(mctx.measureText(text).width);
+
+  const w = textW + padX * 2;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(10,20,34,0.82)';
+  roundRect(ctx, 4, 4, w - 8, h - 8, 12); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 3;
+  roundRect(ctx, 4, 4, w - 8, h - 8, 12); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.font = 'bold ' + fontSize + 'px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2 + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.position.set(x, y, z);
+  // scale world size to the canvas aspect so text isn't stretched
+  const worldH = 2.75;
+  sprite.scale.set(worldH * (w / h), worldH, 1);
+  sprite.renderOrder = 999;
+  scene.add(sprite);
+  return sprite;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+init();
+animate();
+
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x07182e);
+  scene.fog = new THREE.Fog(0x07182e, 65, 170);
+
+  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+  updateCameraPosition();
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+  const ambient = new THREE.AmbientLight(0xaab6c9, 0.65);
+  scene.add(ambient);
+
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.15);
+  sun.position.set(40, 65, 25);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -80;
+  sun.shadow.camera.right = 80;
+  sun.shadow.camera.top = 80;
+  sun.shadow.camera.bottom = -80;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 220;
+  scene.add(sun);
+
+  const fill = new THREE.DirectionalLight(0x3a9b8b, 0.3);
+  fill.position.set(-30, 20, -40);
+  scene.add(fill);
+
+  buildGround();
+  buildWater();
+  buildAmmoniaPlant();   // facility 1
+  buildHarbourDocks();   // facility 3 (+ cranes)
+  buildWestQuay();       // buildings & instruments along the left of the harbour
+  buildMaintenance();    // facility 2
+  buildResearchHub();    // facility 4
+  buildStorageTanks();   // facility 5
+  buildWindTurbines();   // renewable power context
+  buildRoads();
+  buildShips();
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  window.addEventListener('resize', onResize);
+  renderer.domElement.addEventListener('mousedown', onMouseDown);
+  renderer.domElement.addEventListener('mousemove', onMouseMove);
+  renderer.domElement.addEventListener('mouseup', onMouseUp);
+  renderer.domElement.addEventListener('wheel', onWheel);
+  renderer.domElement.addEventListener('click', onClick);
+  renderer.domElement.addEventListener('touchstart', onTouchStart, {passive:true});
+  renderer.domElement.addEventListener('touchmove', onTouchMove, {passive:true});
+  renderer.domElement.addEventListener('touchend', onTouchEnd);
+
+  document.getElementById('loading').style.display = 'none';
+}
+
+function landMat(color) {
+  return new THREE.MeshStandardMaterial({ color: color, roughness: 0.9, metalness: 0.05 });
+}
+function waterMat() {
+  return new THREE.MeshStandardMaterial({ color: 0x0f4a5a, roughness: 0.2, metalness: 0.5 });
+}
+
+function box(w, h, d, color, x, y, z, name) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), landMat(color));
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  if (name) { mesh.userData.zone = name; clickable.push(mesh); }
+  scene.add(mesh);
+  return mesh;
+}
+
+function buildGround() {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), landMat(0xb8c79a)); // greener reclaimed land
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, 5);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const grid = new THREE.GridHelper(150, 30, 0x7e9460, 0x8ea070);
+  grid.position.y = 0.01;
+  scene.add(grid);
+}
+
+function buildWater() {
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(150, 44), waterMat());
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, -0.3, -46);
+  water.receiveShadow = true;
+  scene.add(water);
+  waterMeshes.push(water);
+}
+
+// ---- facility 1: green ammonia production (former casting halls) ----
+function buildAmmoniaPlant() {
+  const hallColor = COL.production;
+  const hallCount = 5;
+  const hallW = 7.5, gap = 1.2;
+  const totalW = hallCount * hallW + (hallCount - 1) * gap;
+  const startX = -totalW / 2 + hallW / 2;
+  // The two easternmost blocks (nearest the Sund og Bælt building) are Sund og Bælt operated.
+  const sundBlocks = [hallCount - 2, hallCount - 1];
+  for (let i = 0; i < hallCount; i++) {
+    const x = startX + i * (hallW + gap);
+    const isSund = sundBlocks.includes(i);
+    box(hallW, 6.5, 26, isSund ? COL.sundogbelt : hallColor, x, 0, -2, isSund ? 'sundbelt' : 'ammonia');
+    if (isSund) makeLabel('Sund og Bælt', x, 8.8, -2, '#ff6b6b');
+  }
+  box(totalW + 2, 0.6, 4, COL.productionLt, 0, 6.7, -2, 'ammonia');
+
+  // process columns / reactors poking up above the halls (green-tinted)
+  for (let i = 0; i < 4; i++) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 11, 12), landMat(COL.productionLt));
+    col.position.set(startX + 2 + i * 9, 8.5, 9);
+    col.castShadow = true;
+    col.userData.zone = 'ammonia';
+    clickable.push(col);
+    scene.add(col);
+  }
+  // ancillary electrolyser shed
+  box(10, 3.8, 7, COL.production, -totalW/2 - 8, 0, 6, 'ammonia');
+  // label over the green production blocks (western side, clear of Sund labels)
+  makeLabel('Green Ammonia', startX + (hallW + gap), 11.5, -2, '#9be65a');
+}
+
+// ---- facility 3: harbour docks + cranes ----
+function buildDryDock(w, d, x, z, zoneName, depth, drained) {
+  depth = depth || 2.2;
+  const surround = new THREE.Mesh(new THREE.BoxGeometry(w + 2.4, depth, d + 2.4), landMat(0x88926a));
+  surround.position.set(x, -depth / 2 + 0.02, z);
+  surround.receiveShadow = true; surround.castShadow = true;
+  surround.userData.zone = zoneName; clickable.push(surround);
+  scene.add(surround);
+
+  if (drained) {
+    // empty dock: dry concrete floor sunk inside the surround
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), landMat(0xb3ad97));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(x, -depth + 0.1, z);
+    floor.receiveShadow = true;
+    floor.userData.zone = zoneName; clickable.push(floor);
+    scene.add(floor);
+    // keel blocks down the centre line, as in a real dry dock
+    for (let i = 0; i < 5; i++) {
+      box(1.2, 0.5, 1.2, 0x6e6a58, x, -depth + 0.1, z - d/2 + 3 + i * (d - 6) / 4);
+    }
+  } else {
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), waterMat());
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(x, 0.05, z);
+    water.userData.zone = zoneName; clickable.push(water);
+    scene.add(water);
+    waterMeshes.push(water);
+  }
+
+  const gate = new THREE.Mesh(new THREE.BoxGeometry(w + 2.4, 1.2, 1.4), landMat(0x66704c));
+  gate.position.set(x, 0.6, z + d / 2 + 1.0);
+  gate.castShadow = true;
+  scene.add(gate);
+}
+
+function buildHarbourDocks() {
+  const dockW = 9, dockD = 22, dockGap = 2.5;
+  const dockXs = [-(dockW + dockGap), 0, (dockW + dockGap)];
+  // left and centre docks drained (empty), right dock keeps water
+  const drainedFlags = [true, true, false];
+  dockXs.forEach((x, i) => buildDryDock(dockW, dockD, x, -28, 'docks', 2.2, drainedFlags[i]));
+
+  // green refueling jetty markers between docks
+  dockXs.forEach((x) => {
+    box(1.4, 1.0, 5, COL.refueling, x, 0, -15, 'docks');
+  });
+
+  // quay cranes
+  const craneMat = landMat(COL.refueling);
+  const cranePositions = [[-14, -39], [-4, -39], [6, -39], [16, -39]];
+  cranePositions.forEach(([cx, cz]) => {
+    const crane = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 13, 8), craneMat);
+    crane.position.set(cx, 6.5, cz);
+    crane.castShadow = true;
+    crane.userData.zone = 'docks'; clickable.push(crane);
+    scene.add(crane);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 11), craneMat);
+    arm.position.set(cx, 12.8, cz + 4);
+    arm.castShadow = true;
+    scene.add(arm);
+  });
+
+  makeLabel('Maintenance & Refueling Docks', 0, 9, -28, '#4fd0ee');
+
+  buildWetDock();
+}
+
+// Semicircular wet basin below the dry docks, flat (north) edge facing the docks,
+// curved edge facing the sea, with an opening at the apex (southernmost point).
+function buildWetDock() {
+  const cx = 0, cz = -42;     // centre of the semicircle
+  const R = 16;               // outer radius
+  const innerR = 13;          // inner radius (water edge) -> wall thickness ~3
+  const wallH = 1.6;
+  const wallMat = landMat(0x88926a);
+
+  // The semicircle spans the southern half (angles PI..2PI, i.e. -Z side),
+  // leaving the flat side toward the dry docks (north). Opening = gap at the apex.
+  const openHalf = 0.28;      // radians of gap at the apex, each side of due-south
+  const apexAng = (3 * Math.PI) / 2; // 270deg = due south (-Z)
+
+  // Build the curved quay wall as a ring of short box segments, skipping the apex gap.
+  const segs = 40;
+  for (let i = 0; i < segs; i++) {
+    const a0 = Math.PI + (i / segs) * Math.PI;          // sweep across the south half
+    // angle measured for gap test, normalised toward apex
+    const ang = a0;
+    // skip segments near the apex to leave the opening
+    if (Math.abs(ang - apexAng) < openHalf) continue;
+    const a1 = Math.PI + ((i + 1) / segs) * Math.PI;
+    const am = (a0 + a1) / 2;
+    const midR = (R + innerR) / 2;
+    const px = cx + Math.cos(am) * midR;
+    const pz = cz + Math.sin(am) * midR;
+    const segLen = (Math.PI * (R + innerR) / 2) / segs + 0.4;
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(R - innerR, wallH, segLen), wallMat);
+    seg.position.set(px, wallH / 2, pz);
+    seg.rotation.y = -am + Math.PI / 2;
+    seg.castShadow = true; seg.receiveShadow = true;
+    seg.userData.zone = 'docks'; clickable.push(seg);
+    scene.add(seg);
+  }
+
+  // Water surface filling the semicircle (a half-disc), recessed slightly.
+  const waterGeo = new THREE.CircleGeometry(innerR, 48, Math.PI, Math.PI);
+  const water = new THREE.Mesh(waterGeo, waterMat());
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(cx, 0.05, cz);
+  water.receiveShadow = true;
+  water.userData.zone = 'docks'; clickable.push(water);
+  scene.add(water);
+  waterMeshes.push(water);
+
+  // Short straight quay along the flat (north) side, joining the basin to the dry docks.
+  const flat = new THREE.Mesh(new THREE.BoxGeometry(2 * innerR + 2, wallH, 2.4), wallMat);
+  flat.position.set(cx, wallH / 2, cz + 0.2);
+  flat.castShadow = true; flat.receiveShadow = true;
+  flat.userData.zone = 'docks'; clickable.push(flat);
+  scene.add(flat);
+
+  // Two breakwater heads framing the apex opening.
+  [-1, 1].forEach((s) => {
+    const ha = apexAng + s * openHalf;
+    const hx = cx + Math.cos(ha) * ((R + innerR) / 2);
+    const hz = cz + Math.sin(ha) * ((R + innerR) / 2);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, wallH + 0.4, 12), landMat(0x6e6a58));
+    head.position.set(hx, (wallH + 0.4) / 2, hz);
+    head.castShadow = true;
+    scene.add(head);
+    // small navigation light on each head
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8),
+      new THREE.MeshStandardMaterial({ color: s < 0 ? 0xff4d4d : 0x33ff77, emissive: s < 0 ? 0x882222 : 0x228844, emissiveIntensity: 0.7 }));
+    lamp.position.set(hx, wallH + 0.8, hz);
+    scene.add(lamp);
+  });
+
+  // A vessel moored inside the wet basin.
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 2.2, 13), landMat(0x4a5663));
+  hull.position.set(-4, 1.1, cz + 1);
+  hull.castShadow = true;
+  scene.add(hull);
+  box(3, 2.2, 4, 0xd8dce2, -4, 2.2, cz - 1.5);
+}
+
+// ---- west quayside buildout: buildings & instruments along the left of the harbour ----
+function buildWestQuay() {
+  // a west quay strip running north-south along the left edge of the docks
+  const quay = new THREE.Mesh(new THREE.BoxGeometry(4, 0.8, 40), landMat(0x8a8468));
+  quay.position.set(-24, 0.4, -22);
+  quay.castShadow = true; quay.receiveShadow = true;
+  scene.add(quay);
+
+  // bunkering / fuel transfer building closest to the docks (refueling)
+  box(8, 5, 9, COL.refueling, -30, 0, -30, 'docks');
+  box(8, 0.6, 9, COL.refuelingLt, -30, 5, -30, 'docks');
+
+  // control / harbour-ops tower with a glazed top (refueling/ops, research-green cab)
+  box(4, 9, 4, COL.logistics, -30, 0, -18, 'docks');
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 5), new THREE.MeshStandardMaterial({ color: COL.research, roughness: 0.3, metalness: 0.4 }));
+  cab.position.set(-30, 10.2, -18);
+  cab.castShadow = true;
+  cab.userData.zone = 'docks'; clickable.push(cab);
+  scene.add(cab);
+
+  // warehouse / cold-store sheds further back (logistics)
+  box(11, 4.5, 8, COL.logistics, -34, 0, -6, 'docks');
+  box(7, 3.8, 7, COL.logisticsDk, -33, 0, 3, 'docks');
+
+  // row of pipe-rack supports linking storage tanks to the quay (structure)
+  for (let i = 0; i < 6; i++) {
+    box(0.5, 3.2, 0.5, COL.structure, -28, 0, -34 + i * 6);
+    box(3.4, 0.4, 0.5, COL.storage, -28.0, 3.0, -34 + i * 6); // pipe (storage/fuel)
+  }
+
+  // small refueling instrument tanks along the west quay (storage)
+  const smallTanks = [[-26, -28], [-26, -22], [-26, -16], [-22, -25]];
+  smallTanks.forEach(([tx, tz]) => {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.5, 14), landMat(COL.storage));
+    tank.position.set(tx, 1.75, tz);
+    tank.castShadow = true;
+    tank.userData.zone = 'tanks'; clickable.push(tank);
+    scene.add(tank);
+  });
+
+  // two west-side gantry cranes serving the left berth (structure)
+  const craneMat = landMat(COL.structure);
+  [[-22, -38], [-22, -30]].forEach(([cx, cz]) => {
+    const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 12, 8), craneMat);
+    leg1.position.set(cx, 6, cz - 1.5); leg1.castShadow = true; scene.add(leg1);
+    const leg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 12, 8), craneMat);
+    leg2.position.set(cx, 6, cz + 1.5); leg2.castShadow = true; scene.add(leg2);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 5), craneMat);
+    beam.position.set(cx, 12, cz); beam.castShadow = true;
+    beam.userData.zone = 'docks'; clickable.push(beam);
+    scene.add(beam);
+    // jib reaching over the water
+    const jib = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 9), craneMat);
+    jib.position.set(cx, 11.5, cz - 5); jib.castShadow = true; scene.add(jib);
+  });
+
+  // slim instrument / sensor masts (monitoring, met station, lights)
+  const mastPositions = [[-24, -10], [-24, -2], [-20, -36], [-27, -38]];
+  mastPositions.forEach(([mx, mz]) => {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7, 6), landMat(0xdddddd));
+    mast.position.set(mx, 3.5, mz); mast.castShadow = true; scene.add(mast);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), new THREE.MeshStandardMaterial({ color: 0x2ee6a6, emissive: 0x1a8a66, emissiveIntensity: 0.6 }));
+    lamp.position.set(mx, 7.1, mz); scene.add(lamp);
+  });
+
+  // a low conveyor / pipeline bridge from the ammonia plant toward the west quay
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, 1.4), landMat(COL.storage));
+  bridge.position.set(-25, 4.2, -8); bridge.castShadow = true;
+  scene.add(bridge);
+  for (let i = 0; i < 3; i++) {
+    box(0.4, 4, 0.4, COL.structure, -31 + i * 6, 0, -8);
+  }
+  makeLabel('Harbour Operations', -31, 10, -24, '#4fd0ee');
+}
+
+// ---- facility 2: maintenance department — operated by Sund og Bælt ----
+function buildMaintenance() {
+  // large workshop hall to the east (Sund og Bælt brand)
+  box(14, 7, 16, COL.sundogbelt, 30, 0, -14, 'sundbelt');
+  box(14, 0.6, 16, COL.maintenanceLt, 30, 7, -14, 'sundbelt');
+  // crane gantry beside it (structure)
+  for (let i = 0; i < 3; i++) {
+    box(0.5, 8, 0.5, COL.structure, 24 + i * 6, 0, -22);
+  }
+  makeLabel('Sund og Bælt', 30, 14, -14, '#ff6b6b');
+}
+
+// ---- facility 4: research & H2 hub ----
+function buildResearchHub() {
+  // sleek glassy green building
+  box(7, 5, 7, COL.research, 32, 0, 8, 'research');
+  box(4, 3.5, 4, COL.researchLt, 38, 0, 14, 'research');
+  // H2 tower
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9, 12), landMat(COL.research));
+  tower.position.set(27, 4.5, 12);
+  tower.castShadow = true;
+  tower.userData.zone = 'research'; clickable.push(tower);
+  scene.add(tower);
+  makeLabel('Research & H₂ Hub', 33, 8.5, 11, '#3df0b6');
+}
+
+// ---- facility 5: storage tanks ----
+function buildStorageTanks() {
+  const tankPositions = [[-40, 18], [-35, 22], [-40, 26], [-34, 28]];
+  tankPositions.forEach(([tx, tz]) => {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 5, 16), landMat(COL.storage));
+    tank.position.set(tx, 2.5, tz);
+    tank.castShadow = true; tank.receiveShadow = true;
+    tank.userData.zone = 'tanks'; clickable.push(tank);
+    scene.add(tank);
+    // domed top
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI*2, 0, Math.PI/2), landMat(COL.storageLt));
+    dome.position.set(tx, 5, tz);
+    dome.castShadow = true;
+    scene.add(dome);
+  });
+  makeLabel('Fuel Storage', -37, 9, 23, '#ecc24e');
+}
+
+// ---- renewable power context ----
+function buildWindTurbines() {
+  const positions = [[-55, -20], [-60, 0], [-58, 20], [55, -25], [60, 5]];
+  positions.forEach(([wx, wz]) => {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 14, 8), landMat(0xeeeeee));
+    mast.position.set(wx, 7, wz);
+    mast.castShadow = true;
+    scene.add(mast);
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), landMat(0xdddddd));
+    hub.position.set(wx, 14, wz);
+    scene.add(hub);
+    for (let b = 0; b < 3; b++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 0.8), landMat(0xf0f0f0));
+      blade.position.set(wx, 14, wz);
+      blade.geometry.translate(0, 3, 0);
+      blade.rotation.z = (b * 2 * Math.PI) / 3;
+      scene.add(blade);
+    }
+  });
+}
+
+function buildShips() {
+  // left ship sits in the drained dock (in maintenance), right ship floats at the wet berth
+  const shipMat = landMat(0x44515f);
+  const ships = [
+    { x: -11.5, z: -24, y: -1.0 },  // resting on dry-dock floor, hull exposed
+    { x: 11.5, z: -24, y: 1.2 }     // afloat
+  ];
+  ships.forEach(({ x: sx, z: sz, y: sy }) => {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 16), shipMat);
+    hull.position.set(sx, sy, sz);
+    hull.castShadow = true;
+    scene.add(hull);
+    box(3, 2.5, 5, 0xd8dce2, sx, sy + 1.2, sz - 3);
+  });
+}
+
+function buildRoads() {
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(3, 95), landMat(0x44473f));
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(46, 0.015, 5);
+  scene.add(road);
+  const road2 = new THREE.Mesh(new THREE.PlaneGeometry(95, 3), landMat(0x44473f));
+  road2.rotation.x = -Math.PI / 2;
+  road2.position.set(0, 0.015, 20);
+  scene.add(road2);
+  // rail line
+  const rail = new THREE.Mesh(new THREE.PlaneGeometry(95, 1.4), landMat(0x6a6256));
+  rail.rotation.x = -Math.PI / 2;
+  rail.position.set(0, 0.016, 26);
+  scene.add(rail);
+}
+
+function updateCameraPosition() {
+  camera.position.x = Math.sin(currentRotation) * cameraDistance;
+  camera.position.z = Math.cos(currentRotation) * cameraDistance + 5;
+  camera.position.y = cameraHeight;
+  camera.lookAt(0, 0, 0);
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function onMouseDown(e) { isDragging = true; prevMouseX = e.clientX; }
+function onMouseMove(e) {
+  if (isDragging) {
+    currentRotation += (e.clientX - prevMouseX) * 0.005;
+    prevMouseX = e.clientX;
+  }
+}
+function onMouseUp() { isDragging = false; }
+function onWheel(e) {
+  cameraDistance += e.deltaY * 0.05;
+  cameraDistance = Math.max(30, Math.min(130, cameraDistance));
+}
+
+let touchStartX = 0;
+function onTouchStart(e) { touchStartX = e.touches[0].clientX; isDragging = true; }
+function onTouchMove(e) {
+  if (isDragging) {
+    currentRotation += (e.touches[0].clientX - touchStartX) * 0.005;
+    touchStartX = e.touches[0].clientX;
+  }
+}
+function onTouchEnd() { isDragging = false; }
+
+function onClick(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(clickable);
+  if (intersects.length > 0) showPanel(intersects[0].object.userData.zone);
+}
+
+function showPanel(zone) {
+  const data = zoneData[zone];
+  if (!data) return;
+  document.getElementById('d-eyebrow').textContent = data.eyebrow;
+  document.getElementById('d-title').textContent = data.title;
+  document.getElementById('d-body').textContent = data.body;
+  document.getElementById('d-stats').innerHTML = data.stats.map(([label, val]) =>
+    `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-val">${val}</span></div>`
+  ).join('');
+  document.getElementById('detail-panel').style.display = 'block';
+}
+
+function closePanel() {
+  document.getElementById('detail-panel').style.display = 'none';
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  t += 0.01;
+  // gentle water shimmer
+  waterMeshes.forEach((w, i) => {
+    w.material.color.setHSL(0.52, 0.7, 0.18 + Math.sin(t + i) * 0.015);
+  });
+  updateCameraPosition();
+  renderer.render(scene, camera);
+}
+
+</script>
+</body>
+</html>
